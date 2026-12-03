@@ -37,7 +37,7 @@ on 2026-09-14 from git history and are deliberately brief.
 
 - `build/jsonpad-sdk.mjs` can also be loaded with `<script type="module">`.
 
-## [2.5.0] - Unreleased
+## [2.5.0]
 
 ### Added
 
