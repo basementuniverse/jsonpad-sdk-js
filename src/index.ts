@@ -6,8 +6,8 @@ import {
   PreconditionFailedError,
   WriteRuleError,
 } from './errors';
-import { ResponseEvent } from './events';
-import { JSONPad, JSONPadOptions } from './jsonpad';
+import { ResponseEvent, RetryEvent, RetryEventDetail } from './events';
+import { JSONPad, JSONPadOptions, RetryOptions } from './jsonpad';
 import { Event, Identity, Index, Item, List, Token, User } from './models';
 import {
   EventOrderBy,
@@ -119,6 +119,9 @@ export {
   PreconditionFailedError,
   ResponseEvent,
   ResponseMeta,
+  RetryEvent,
+  RetryEventDetail,
+  RetryOptions,
   RunFlowOptions,
   RunPublicFlowOptions,
   SearchResult,

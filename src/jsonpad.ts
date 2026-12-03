@@ -1,6 +1,6 @@
 import * as constants from './constants';
 import { IndexBuildError, JSONPadError } from './errors';
-import { ResponseEvent } from './events';
+import { ResponseEvent, RetryEvent } from './events';
 import { Event, Identity, Index, Item, List, Token } from './models';
 import {
   CompleteIdentityOAuthOptions,
@@ -69,7 +69,33 @@ export type JSONPadOptions = {
    * case it's left out
    */
   userAgent?: string;
+
+  /**
+   * Wait and retry requests that were refused because of a rate limit (429),
+   * or because an index they need is still being built (409 INDEX_BUILDING).
+   * A refused request wasn't carried out, so it's safe to send again.
+   *
+   * `true` uses the defaults. Off by default
+   */
+  retry?: boolean | RetryOptions;
 };
+
+export type RetryOptions = {
+  /**
+   * The most times to retry one request. Defaults to 3
+   */
+  attempts?: number;
+
+  /**
+   * The longest to wait before a retry, in seconds. If the API asks for a
+   * longer wait (e.g. the monthly quota has run out), the error is thrown
+   * instead. Defaults to 10
+   */
+  maxWait?: number;
+};
+
+const DEFAULT_RETRY_ATTEMPTS = 3;
+const DEFAULT_RETRY_MAX_WAIT = 10;
 
 export class JSONPad extends EventTarget {
   private lastResponseMeta: ResponseMeta | null = null;
@@ -77,6 +103,8 @@ export class JSONPad extends EventTarget {
   private apiUrl: string;
 
   private userAgent: string | undefined;
+
+  private retry: Required<RetryOptions> | null;
 
   /**
    * Create a new JSONPad client instance
@@ -90,6 +118,16 @@ export class JSONPad extends EventTarget {
     super();
     this.apiUrl = (options.apiUrl ?? constants.API_URL).replace(/\/+$/, '');
     this.userAgent = options.userAgent || undefined;
+    this.retry = options.retry
+      ? {
+          attempts:
+            (options.retry === true ? undefined : options.retry.attempts) ??
+            DEFAULT_RETRY_ATTEMPTS,
+          maxWait:
+            (options.retry === true ? undefined : options.retry.maxWait) ??
+            DEFAULT_RETRY_MAX_WAIT,
+        }
+      : null;
   }
 
   /**
@@ -109,10 +147,18 @@ export class JSONPad extends EventTarget {
    * A 'response' event is dispatched every time a response is received,
    * whether or not the request succeeded. Its detail contains rate limit and
    * quota information.
+   *
+   * With the `retry` option, a 'retry' event is dispatched each time a
+   * refused request is about to be retried.
    */
   public addEventListener(
     type: 'response',
     listener: ((event: ResponseEvent) => void) | null,
+    options?: boolean | AddEventListenerOptions
+  ): void;
+  public addEventListener(
+    type: 'retry',
+    listener: ((event: RetryEvent) => void) | null,
     options?: boolean | AddEventListenerOptions
   ): void;
   public addEventListener(
@@ -134,6 +180,11 @@ export class JSONPad extends EventTarget {
   public removeEventListener(
     type: 'response',
     listener: ((event: ResponseEvent) => void) | null,
+    options?: boolean | EventListenerOptions
+  ): void;
+  public removeEventListener(
+    type: 'retry',
+    listener: ((event: RetryEvent) => void) | null,
     options?: boolean | EventListenerOptions
   ): void;
   public removeEventListener(
@@ -159,28 +210,79 @@ export class JSONPad extends EventTarget {
     const [token, method, path, parameters, body, group, identityToken] = args;
     const extraHeaders = this.withUserAgent(args[8]);
 
-    try {
-      const { data, meta } = await sendRequest<T>(
-        token,
-        method,
-        path,
-        parameters,
-        body,
-        group,
-        identityToken,
-        this.apiUrl,
-        extraHeaders
-      );
-      this.handleResponse(meta);
+    return this.withRetry(async () => {
+      try {
+        const { data, meta } = await sendRequest<T>(
+          token,
+          method,
+          path,
+          parameters,
+          body,
+          group,
+          identityToken,
+          this.apiUrl,
+          extraHeaders
+        );
+        this.handleResponse(meta);
 
-      return data;
-    } catch (error) {
-      if (error instanceof JSONPadError) {
-        this.handleResponse(error.meta);
+        return data;
+      } catch (error) {
+        if (error instanceof JSONPadError) {
+          this.handleResponse(error.meta);
+        }
+
+        throw error;
       }
+    });
+  }
 
-      throw error;
+  /**
+   * Run a request, and if the `retry` option is on, wait and run it again
+   * while it's refused with a 429 or a 409 INDEX_BUILDING
+   */
+  private async withRetry<T>(send: () => Promise<T>): Promise<T> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await send();
+      } catch (error) {
+        const wait = this.retryWait(error, attempt);
+        if (wait === null) {
+          throw error;
+        }
+
+        this.dispatchEvent(
+          new RetryEvent({ attempt, wait, error: error as JSONPadError })
+        );
+        await new Promise(resolve => setTimeout(resolve, wait * 1000));
+      }
     }
+  }
+
+  /**
+   * How many seconds to wait before retrying a request that failed with this
+   * error, or null if it shouldn't be retried
+   */
+  private retryWait(error: unknown, attempt: number): number | null {
+    if (
+      !this.retry ||
+      attempt > this.retry.attempts ||
+      !(error instanceof JSONPadError)
+    ) {
+      return null;
+    }
+
+    const retryable =
+      error.status === 429 ||
+      (error.status === 409 && error.errorName === 'INDEX_BUILDING');
+    if (!retryable) {
+      return null;
+    }
+
+    // Wait as long as the API asks. Without a Retry-After, back off: 1s, 2s,
+    // 4s... A wait longer than maxWait means it's not worth retrying soon
+    const wait = error.retryAfter ?? 2 ** (attempt - 1);
+
+    return wait <= this.retry.maxWait ? wait : null;
   }
 
   /**
@@ -199,6 +301,26 @@ export class JSONPad extends EventTarget {
   private handleResponse(meta: ResponseMeta) {
     this.lastResponseMeta = meta;
     this.dispatchEvent(new ResponseEvent(meta));
+  }
+
+  /**
+   * Map a page of results, and make sure it says how many pages there are
+   * (older API versions only sent that in the X-Pages header)
+   */
+  private paginated<S, T>(
+    result: PaginatedResponse<S>,
+    map: (datum: S) => T
+  ): PaginatedResponse<T> {
+    return {
+      ...result,
+      pages:
+        typeof result.pages === 'number'
+          ? result.pages
+          : result.limit > 0
+            ? Math.ceil(result.total / result.limit)
+            : 0,
+      data: result.data.map(map),
+    };
   }
 
   // ---------------------------------------------------------------------------
@@ -243,10 +365,7 @@ export class JSONPad extends EventTarget {
       PaginatedResponse<ConstructorParameters<typeof List>[0]>
     >(this.token, 'GET', '/lists', parameters);
 
-    return {
-      ...result!,
-      data: result!.data.map(datum => new List(datum)),
-    };
+    return this.paginated(result!, datum => new List(datum));
   }
 
   /**
@@ -264,6 +383,12 @@ export class JSONPad extends EventTarget {
 
   /**
    * Search for items in a list
+   *
+   * Results can be narrowed down with the same index filters as fetchItems()
+   * (by index path name, e.g. `{ starts: 'after:2026-12-03', category:
+   * 'eq:music' }`), `alias` and `tagged`, and paged with `page` and `limit`
+   * (10 results a page by default). The total number of results and pages are
+   * in `lastResponse.total` and `lastResponse.pages`
    */
   public async searchList(
     listId: string,
@@ -272,6 +397,11 @@ export class JSONPad extends EventTarget {
       includeItems: boolean;
       includeData: boolean;
       includeGuarded: boolean;
+      page: number;
+      limit: number;
+      alias: string;
+      tagged: string | string[];
+      [key: string]: any;
     }>
   ): Promise<SearchResult[]> {
     return (await this.request<
@@ -336,10 +466,7 @@ export class JSONPad extends EventTarget {
       PaginatedResponse<ConstructorParameters<typeof Event>[0]>
     >(this.token, 'GET', `/lists/${listId}/events`, parameters);
 
-    return {
-      ...result!,
-      data: result!.data.map(datum => new Event(datum)),
-    };
+    return this.paginated(result!, datum => new Event(datum));
   }
 
   /**
@@ -488,10 +615,7 @@ export class JSONPad extends EventTarget {
       identity?.ignore ? undefined : identity?.token ?? this.identityToken
     );
 
-    return {
-      ...result!,
-      data: result!.data.map(datum => new Item<T>(datum)),
-    };
+    return this.paginated(result!, datum => new Item<T>(datum));
   }
 
   /**
@@ -525,7 +649,7 @@ export class JSONPad extends EventTarget {
       identity?.ignore ? undefined : identity?.token ?? this.identityToken
     );
 
-    return result!;
+    return this.paginated(result!, datum => datum);
   }
 
   /**
@@ -638,10 +762,7 @@ export class JSONPad extends EventTarget {
       identity?.ignore ? undefined : identity?.token ?? this.identityToken
     );
 
-    return {
-      ...result!,
-      data: result!.data.map(datum => new Event(datum)),
-    };
+    return this.paginated(result!, datum => new Event(datum));
   }
 
   /**
@@ -721,7 +842,7 @@ export class JSONPad extends EventTarget {
       includeGuarded: boolean;
     /**
      * The item's ETag, from the etag header of the response you last read or
-     * wrote it with (`lastResponseMeta.etag`). The write only happens if the
+     * wrote it with (`lastResponse.etag`). The write only happens if the
      * item hasn't changed since, and fails with a PreconditionFailedError
      * (412) if it has
      */
@@ -759,7 +880,7 @@ export class JSONPad extends EventTarget {
       includeGuarded: boolean;
     /**
      * The item's ETag, from the etag header of the response you last read or
-     * wrote it with (`lastResponseMeta.etag`). The write only happens if the
+     * wrote it with (`lastResponse.etag`). The write only happens if the
      * item hasn't changed since, and fails with a PreconditionFailedError
      * (412) if it has
      */
@@ -798,7 +919,7 @@ export class JSONPad extends EventTarget {
       includeGuarded: boolean;
     /**
      * The item's ETag, from the etag header of the response you last read or
-     * wrote it with (`lastResponseMeta.etag`). The write only happens if the
+     * wrote it with (`lastResponse.etag`). The write only happens if the
      * item hasn't changed since, and fails with a PreconditionFailedError
      * (412) if it has
      */
@@ -837,7 +958,7 @@ export class JSONPad extends EventTarget {
       includeGuarded: boolean;
     /**
      * The item's ETag, from the etag header of the response you last read or
-     * wrote it with (`lastResponseMeta.etag`). The write only happens if the
+     * wrote it with (`lastResponse.etag`). The write only happens if the
      * item hasn't changed since, and fails with a PreconditionFailedError
      * (412) if it has
      */
@@ -906,7 +1027,7 @@ export class JSONPad extends EventTarget {
       includeGuarded: boolean;
     /**
      * The item's ETag, from the etag header of the response you last read or
-     * wrote it with (`lastResponseMeta.etag`). The write only happens if the
+     * wrote it with (`lastResponse.etag`). The write only happens if the
      * item hasn't changed since, and fails with a PreconditionFailedError
      * (412) if it has
      */
@@ -978,10 +1099,7 @@ export class JSONPad extends EventTarget {
       PaginatedResponse<ConstructorParameters<typeof Index>[0]>
     >(this.token, 'GET', `/lists/${listId}/indexes`, parameters);
 
-    return {
-      ...result!,
-      data: result!.data.map(datum => new Index(datum)),
-    };
+    return this.paginated(result!, datum => new Index(datum));
   }
 
   /**
@@ -1040,10 +1158,7 @@ export class JSONPad extends EventTarget {
       parameters
     );
 
-    return {
-      ...result!,
-      data: result!.data.map(datum => new Event(datum)),
-    };
+    return this.paginated(result!, datum => new Event(datum));
   }
 
   /**
@@ -1227,10 +1342,7 @@ export class JSONPad extends EventTarget {
       PaginatedResponse<ConstructorParameters<typeof Identity>[0]>
     >(this.token, 'GET', '/identities', parameters);
 
-    return {
-      ...result!,
-      data: result!.data.map(datum => new Identity(datum)),
-    };
+    return this.paginated(result!, datum => new Identity(datum));
   }
 
   /**
@@ -1282,10 +1394,7 @@ export class JSONPad extends EventTarget {
       PaginatedResponse<ConstructorParameters<typeof Event>[0]>
     >(this.token, 'GET', `/identities/${identityId}/events`, parameters);
 
-    return {
-      ...result!,
-      data: result!.data.map(datum => new Event(datum)),
-    };
+    return this.paginated(result!, datum => new Event(datum));
   }
 
   /**
@@ -1909,39 +2018,41 @@ export class JSONPad extends EventTarget {
           )
         : undefined;
 
-    try {
-      const response = await requestWithResponse<T>(
-        token,
-        method,
-        path,
-        query,
-        method === 'GET' ? undefined : (input ?? undefined),
-        group,
-        identityToken,
-        this.apiUrl,
-        this.withUserAgent()
-      );
-      this.handleResponse(response.meta);
+    const response = await this.withRetry(async () => {
+      try {
+        return await requestWithResponse<T>(
+          token,
+          method,
+          path,
+          query,
+          method === 'GET' ? undefined : (input ?? undefined),
+          group,
+          identityToken,
+          this.apiUrl,
+          this.withUserAgent()
+        );
+      } catch (error) {
+        if (error instanceof JSONPadError) {
+          this.handleResponse(error.meta);
+        }
 
-      const headers: Record<string, string> = {};
-      response.headers.forEach((value, name) => {
-        headers[name] = value;
-      });
-
-      return {
-        status: response.status,
-        body: response.data,
-        headers,
-        runId: response.headers.get(constants.FLOW_RUN_HEADER),
-        meta: response.meta,
-      };
-    } catch (error) {
-      if (error instanceof JSONPadError) {
-        this.handleResponse(error.meta);
+        throw error;
       }
+    });
+    this.handleResponse(response.meta);
 
-      throw error;
-    }
+    const headers: Record<string, string> = {};
+    response.headers.forEach((value, name) => {
+      headers[name] = value;
+    });
+
+    return {
+      status: response.status,
+      body: response.data,
+      headers,
+      runId: response.headers.get(constants.FLOW_RUN_HEADER),
+      meta: response.meta,
+    };
   }
 
   // #endregion

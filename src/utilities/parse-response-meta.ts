@@ -12,7 +12,7 @@ function parseNumber(value: string | null): number | null {
 }
 
 /**
- * Read the rate limit and quota headers from a response
+ * Read the rate limit, quota and paging headers from a response
  *
  * In a browser these are only readable because the API lists them in
  * access-control-expose-headers.
@@ -52,5 +52,7 @@ export default function parseResponseMeta(response: Response): ResponseMeta {
         }
       : null,
     retryAfter: parseNumber(headers.get(constants.RETRY_AFTER_HEADER)),
+    total: parseNumber(headers.get(constants.TOTAL_HEADER)),
+    pages: parseNumber(headers.get(constants.PAGES_HEADER)),
   };
 }

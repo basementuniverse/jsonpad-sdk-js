@@ -33,6 +33,20 @@ export class JSONPadError extends Error {
    */
   public readonly details: Record<string, any> | null;
 
+  /**
+   * The API's message, e.g. "Validation error (...)" or the message a write
+   * rule's author wrote, or null if the response wasn't a jsonpad error
+   *
+   * Use this to show the reason to a person. `message` is the raw response
+   * body until SDK 3.0, where it becomes this
+   */
+  public readonly apiMessage: string | null;
+
+  /**
+   * The raw response body
+   */
+  public readonly body: string;
+
   public constructor(status: number, body: string, meta: ResponseMeta) {
     // The message is the raw response body, as it was before this class
     // existed, so that anything already parsing it keeps working
@@ -45,6 +59,9 @@ export class JSONPadError extends Error {
 
     this.name = 'JSONPadError';
     this.status = status;
+    this.body = body;
+    this.apiMessage =
+      typeof parsed?.message === 'string' ? parsed.message : null;
     this.code = typeof parsed?.code === 'number' ? parsed.code : null;
     this.errorName = typeof parsed?.name === 'string' ? parsed.name : null;
     this.details =

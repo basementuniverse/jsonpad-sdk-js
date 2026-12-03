@@ -8,6 +8,39 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Dates are npm publish dates. Entries up to and including 1.6.5 were backfilled
 on 2026-09-14 from git history and are deliberately brief.
 
+## [2.5.0] - Unreleased
+
+### Added
+
+- **A `retry` option** that waits and retries requests refused by the rate
+  limit (429) or by an index that's still being built (409 `INDEX_BUILDING`),
+  including flow calls. It waits for the API's `Retry-After` (or backs off 1,
+  2, 4… seconds), up to `attempts` times (default 3), and never longer than
+  `maxWait` seconds (default 10) for one retry. A `retry` event is dispatched
+  before each wait. Off by default.
+- **`pages` on every paginated response** (`PaginatedResponse`), the number of
+  pages there are. The API now sends it in the body; with an older API it's
+  worked out from `total` and `limit`.
+- **`JSONPadError.apiMessage`**, the API's own message (e.g. a write rule's
+  message), for showing to a person, and **`JSONPadError.body`**, the raw
+  response body. `message` is still the raw body; it becomes the API's
+  message in 3.0.
+- **`searchList()` takes index filters, `alias`, `tagged`, `page` and
+  `limit`**, like `fetchItems()`, e.g. `{ starts: 'after:2026-12-03', limit:
+  20 }`. Needs the API from 2026-12 or later; an older API ignores them.
+- **`total` and `pages` in `ResponseMeta`** (`lastResponse` and the `response`
+  event), read from the `X-Total` and `X-Pages` headers. This is where a
+  search's totals are, since its results are a plain array.
+- The README documents the `eq:` prefix for string index filters (a whole
+  value match, e.g. `{ category: 'eq:music' }`).
+
+### Fixed
+
+- The README said `WriteRuleError`'s `message` was the rule author's message.
+  It was the raw response body; the example now uses `apiMessage`.
+- The README's ETag examples used `jsonpad.lastResponseMeta`, which is
+  private. They now use `jsonpad.lastResponse`.
+
 ## [2.4.0] - 2026-10-01
 
 ### Added

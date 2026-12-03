@@ -1,5 +1,6 @@
 /**
- * Rate limit and quota information, read from the headers of an API response
+ * Rate limit, quota and paging information, read from the headers of an API
+ * response
  */
 type ResponseMeta = {
     /**
@@ -62,6 +63,15 @@ type ResponseMeta = {
      * changed since
      */
     etag?: string | null;
+    /**
+     * On a paged response, the total number of results. Paginated responses also
+     * have it in the body; searchList() results only have it here
+     */
+    total?: number | null;
+    /**
+     * On a paged response, the number of pages
+     */
+    pages?: number | null;
 };
 
 /**
@@ -92,6 +102,18 @@ declare class JSONPadError extends Error {
      * or the rule that refused a write
      */
     readonly details: Record<string, any> | null;
+    /**
+     * The API's message, e.g. "Validation error (...)" or the message a write
+     * rule's author wrote, or null if the response wasn't a jsonpad error
+     *
+     * Use this to show the reason to a person. `message` is the raw response
+     * body until SDK 3.0, where it becomes this
+     */
+    readonly apiMessage: string | null;
+    /**
+     * The raw response body
+     */
+    readonly body: string;
     constructor(status: number, body: string, meta: ResponseMeta);
     /**
      * How many seconds to wait before retrying, when the API says: on a 429
@@ -124,8 +146,8 @@ declare class FlowError extends JSONPadError {
     readonly runId: string | null;
     constructor(status: number, body: string, meta: ResponseMeta, runId?: string | null);
     /**
-     * The message the flow failed with (JSONPadError's `message` is the raw
-     * response body)
+     * The message the flow failed with. The same as `apiMessage`, falling back
+     * to the raw response body
      */
     get flowMessage(): string;
 }
@@ -368,9 +390,22 @@ type PaginatedRequest<T extends string> = {
 };
 
 type PaginatedResponse<T = any> = {
+    /**
+     * The page number, starting at 1
+     */
     page: number;
+    /**
+     * The most results on a page
+     */
     limit: number;
+    /**
+     * How many results there are on every page together
+     */
     total: number;
+    /**
+     * How many pages there are
+     */
+    pages: number;
     data: T[];
 };
 
@@ -1216,6 +1251,29 @@ declare class ResponseEvent extends globalThis.Event {
     constructor(detail: ResponseMeta);
 }
 
+type RetryEventDetail = {
+    /**
+     * Which retry this is, starting at 1
+     */
+    attempt: number;
+    /**
+     * How many seconds the SDK will wait before retrying
+     */
+    wait: number;
+    /**
+     * The error the request failed with (a 429, or a 409 INDEX_BUILDING)
+     */
+    error: JSONPadError;
+};
+/**
+ * Dispatched by a JSONPad instance, when it was created with the `retry`
+ * option, each time it's about to wait and retry a request
+ */
+declare class RetryEvent extends globalThis.Event {
+    readonly detail: RetryEventDetail;
+    constructor(detail: RetryEventDetail);
+}
+
 type JSONPadOptions = {
     /**
      * The API's base URL, e.g. for a local development server. Defaults to
@@ -1228,6 +1286,26 @@ type JSONPadOptions = {
      * case it's left out
      */
     userAgent?: string;
+    /**
+     * Wait and retry requests that were refused because of a rate limit (429),
+     * or because an index they need is still being built (409 INDEX_BUILDING).
+     * A refused request wasn't carried out, so it's safe to send again.
+     *
+     * `true` uses the defaults. Off by default
+     */
+    retry?: boolean | RetryOptions;
+};
+type RetryOptions = {
+    /**
+     * The most times to retry one request. Defaults to 3
+     */
+    attempts?: number;
+    /**
+     * The longest to wait before a retry, in seconds. If the API asks for a
+     * longer wait (e.g. the monthly quota has run out), the error is thrown
+     * instead. Defaults to 10
+     */
+    maxWait?: number;
 };
 declare class JSONPad extends EventTarget {
     private token;
@@ -1236,6 +1314,7 @@ declare class JSONPad extends EventTarget {
     private lastResponseMeta;
     private apiUrl;
     private userAgent;
+    private retry;
     /**
      * Create a new JSONPad client instance
      */
@@ -1254,13 +1333,18 @@ declare class JSONPad extends EventTarget {
      * A 'response' event is dispatched every time a response is received,
      * whether or not the request succeeded. Its detail contains rate limit and
      * quota information.
+     *
+     * With the `retry` option, a 'retry' event is dispatched each time a
+     * refused request is about to be retried.
      */
     addEventListener(type: 'response', listener: ((event: ResponseEvent) => void) | null, options?: boolean | AddEventListenerOptions): void;
+    addEventListener(type: 'retry', listener: ((event: RetryEvent) => void) | null, options?: boolean | AddEventListenerOptions): void;
     addEventListener(type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions): void;
     /**
      * Stop listening for events
      */
     removeEventListener(type: 'response', listener: ((event: ResponseEvent) => void) | null, options?: boolean | EventListenerOptions): void;
+    removeEventListener(type: 'retry', listener: ((event: RetryEvent) => void) | null, options?: boolean | EventListenerOptions): void;
     removeEventListener(type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | EventListenerOptions): void;
     /**
      * Make a request to the API, and publish the rate limit and quota
@@ -1268,10 +1352,25 @@ declare class JSONPad extends EventTarget {
      */
     private request;
     /**
+     * Run a request, and if the `retry` option is on, wait and run it again
+     * while it's refused with a 429 or a 409 INDEX_BUILDING
+     */
+    private withRetry;
+    /**
+     * How many seconds to wait before retrying a request that failed with this
+     * error, or null if it shouldn't be retried
+     */
+    private retryWait;
+    /**
      * Add the User-Agent header to a request's headers, if one was configured
      */
     private withUserAgent;
     private handleResponse;
+    /**
+     * Map a page of results, and make sure it says how many pages there are
+     * (older API versions only sent that in the X-Pages header)
+     */
+    private paginated;
     /**
      * Create a new list
      */
@@ -1296,11 +1395,22 @@ declare class JSONPad extends EventTarget {
     fetchList(listId: string): Promise<List>;
     /**
      * Search for items in a list
+     *
+     * Results can be narrowed down with the same index filters as fetchItems()
+     * (by index path name, e.g. `{ starts: 'after:2026-12-03', category:
+     * 'eq:music' }`), `alias` and `tagged`, and paged with `page` and `limit`
+     * (10 results a page by default). The total number of results and pages are
+     * in `lastResponse.total` and `lastResponse.pages`
      */
     searchList(listId: string, query: string, parameters?: Partial<{
         includeItems: boolean;
         includeData: boolean;
         includeGuarded: boolean;
+        page: number;
+        limit: number;
+        alias: string;
+        tagged: string | string[];
+        [key: string]: any;
     }>): Promise<SearchResult[]>;
     /**
      * Fetch stats for a list
@@ -1449,7 +1559,7 @@ declare class JSONPad extends EventTarget {
         includeGuarded: boolean;
         /**
          * The item's ETag, from the etag header of the response you last read or
-         * wrote it with (`lastResponseMeta.etag`). The write only happens if the
+         * wrote it with (`lastResponse.etag`). The write only happens if the
          * item hasn't changed since, and fails with a PreconditionFailedError
          * (412) if it has
          */
@@ -1464,7 +1574,7 @@ declare class JSONPad extends EventTarget {
         includeGuarded: boolean;
         /**
          * The item's ETag, from the etag header of the response you last read or
-         * wrote it with (`lastResponseMeta.etag`). The write only happens if the
+         * wrote it with (`lastResponse.etag`). The write only happens if the
          * item hasn't changed since, and fails with a PreconditionFailedError
          * (412) if it has
          */
@@ -1479,7 +1589,7 @@ declare class JSONPad extends EventTarget {
         includeGuarded: boolean;
         /**
          * The item's ETag, from the etag header of the response you last read or
-         * wrote it with (`lastResponseMeta.etag`). The write only happens if the
+         * wrote it with (`lastResponse.etag`). The write only happens if the
          * item hasn't changed since, and fails with a PreconditionFailedError
          * (412) if it has
          */
@@ -1494,7 +1604,7 @@ declare class JSONPad extends EventTarget {
         includeGuarded: boolean;
         /**
          * The item's ETag, from the etag header of the response you last read or
-         * wrote it with (`lastResponseMeta.etag`). The write only happens if the
+         * wrote it with (`lastResponse.etag`). The write only happens if the
          * item hasn't changed since, and fails with a PreconditionFailedError
          * (412) if it has
          */
@@ -1520,7 +1630,7 @@ declare class JSONPad extends EventTarget {
         includeGuarded: boolean;
         /**
          * The item's ETag, from the etag header of the response you last read or
-         * wrote it with (`lastResponseMeta.etag`). The write only happens if the
+         * wrote it with (`lastResponse.etag`). The write only happens if the
          * item hasn't changed since, and fails with a PreconditionFailedError
          * (412) if it has
          */
@@ -1865,4 +1975,4 @@ declare class JSONPad extends EventTarget {
     exportSchema(options?: ExportSchemaOptions): Promise<SyncSchemaExport>;
 }
 
-export { type CompleteIdentityOAuthOptions, ConflictError, Event, type EventOrderBy, type EventStream, type ExportSchemaOptions, FlowError, type FlowMethod, type FlowResponse, Identity, type IdentityEventType, type IdentityOAuthProvider, type IdentityOAuthStorage, type IdentityOrderBy, type IdentityParameter, type IdentityProviderAccount, type IdentityStats, type IdentityTokenRequest, type IdentityTokenRequestResult, Index, IndexBuildError, type IndexBuildStatus, type IndexEventType, type IndexOrderBy, type IndexStats, type IndexValueType, Item, type ItemEventType, type ItemOrderBy, type ItemStats, JSONPadError, type JSONPadOptions, List, type ListEventType, type ListOrderBy, type ListStats, type MoveListsAction, type MoveListsChange, type MoveListsOptions, type MoveListsResult, type MoveListsSelection, type OrderDirection, type PaginatedRequest, type PaginatedResponse, PreconditionFailedError, ResponseEvent, type ResponseMeta, type RunFlowOptions, type RunPublicFlowOptions, type SearchResult, type StartIdentityOAuthOptions, type SubscriptionPlan, type SyncSchemaAction, type SyncSchemaChange, type SyncSchemaDocument, type SyncSchemaError, type SyncSchemaExport, type SyncSchemaFlowDefinition, type SyncSchemaIndexDefinition, type SyncSchemaListDefinition, type SyncSchemaOptions, type SyncSchemaResult, type TestWriteRulesRequest, type TestWriteRulesResult, Token, type TokenPermission, type TokenSelf, type Usage, User, type WriteRuleDenial, type WriteRuleDiagnostic, WriteRuleError, type WriteRuleStatementResult, JSONPad as default };
+export { type CompleteIdentityOAuthOptions, ConflictError, Event, type EventOrderBy, type EventStream, type ExportSchemaOptions, FlowError, type FlowMethod, type FlowResponse, Identity, type IdentityEventType, type IdentityOAuthProvider, type IdentityOAuthStorage, type IdentityOrderBy, type IdentityParameter, type IdentityProviderAccount, type IdentityStats, type IdentityTokenRequest, type IdentityTokenRequestResult, Index, IndexBuildError, type IndexBuildStatus, type IndexEventType, type IndexOrderBy, type IndexStats, type IndexValueType, Item, type ItemEventType, type ItemOrderBy, type ItemStats, JSONPadError, type JSONPadOptions, List, type ListEventType, type ListOrderBy, type ListStats, type MoveListsAction, type MoveListsChange, type MoveListsOptions, type MoveListsResult, type MoveListsSelection, type OrderDirection, type PaginatedRequest, type PaginatedResponse, PreconditionFailedError, ResponseEvent, type ResponseMeta, RetryEvent, type RetryEventDetail, type RetryOptions, type RunFlowOptions, type RunPublicFlowOptions, type SearchResult, type StartIdentityOAuthOptions, type SubscriptionPlan, type SyncSchemaAction, type SyncSchemaChange, type SyncSchemaDocument, type SyncSchemaError, type SyncSchemaExport, type SyncSchemaFlowDefinition, type SyncSchemaIndexDefinition, type SyncSchemaListDefinition, type SyncSchemaOptions, type SyncSchemaResult, type TestWriteRulesRequest, type TestWriteRulesResult, Token, type TokenPermission, type TokenSelf, type Usage, User, type WriteRuleDenial, type WriteRuleDiagnostic, WriteRuleError, type WriteRuleStatementResult, JSONPad as default };

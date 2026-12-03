@@ -1,5 +1,6 @@
 /**
- * Rate limit and quota information, read from the headers of an API response
+ * Rate limit, quota and paging information, read from the headers of an API
+ * response
  */
 export type ResponseMeta = {
   /**
@@ -72,4 +73,15 @@ export type ResponseMeta = {
    * changed since
    */
   etag?: string | null;
+
+  /**
+   * On a paged response, the total number of results. Paginated responses also
+   * have it in the body; searchList() results only have it here
+   */
+  total?: number | null;
+
+  /**
+   * On a paged response, the number of pages
+   */
+  pages?: number | null;
 };

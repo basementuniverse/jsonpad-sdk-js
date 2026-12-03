@@ -15,3 +15,5 @@ export const QUOTA_REMAINING_HEADER = 'x-quota-remaining';
 export const QUOTA_CREDITS_HEADER = 'x-quota-credits';
 export const QUOTA_RESET_HEADER = 'x-quota-reset';
 export const QUOTA_DEGRADED_HEADER = 'x-quota-degraded';
+export const TOTAL_HEADER = 'x-total';
+export const PAGES_HEADER = 'x-pages';

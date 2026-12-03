@@ -79,6 +79,8 @@ const jsonpad = new JSONPad('your-api-token', undefined, undefined, {
 });
 ```
 
+`retry` retries requests refused by the rate limit: see [Retrying automatically](#retrying-automatically).
+
 ## Rate limits and quotas
 
 Every response from the API includes information about your per-minute rate limit and your monthly quota. The SDK dispatches a `response` event with this information every time it receives a response, whether or not the request succeeded:
@@ -115,6 +117,24 @@ try {
   }
 }
 ```
+
+To show a person why a request failed, use `error.apiMessage`: the API's own message, e.g. the message a write rule's author wrote. (`error.message` is the raw response body until SDK 3.0.)
+
+### Retrying automatically
+
+With the `retry` option, the SDK waits and retries a request that was refused because of the rate limit (429), or because an index it needs is still being built (409 `INDEX_BUILDING`). A refused request wasn't carried out, so sending it again is safe. It waits for as long as the API asks (`Retry-After`), or 1, 2, 4… seconds if it doesn't say:
+
+```ts
+const jsonpad = new JSONPad('your-api-token', undefined, undefined, {
+  retry: true, // or { attempts: 3, maxWait: 10 }
+});
+
+jsonpad.addEventListener('retry', event => {
+  console.log(`Retrying in ${event.detail.wait}s (attempt ${event.detail.attempt})`);
+});
+```
+
+`attempts` is the most retries for one request (default 3). `maxWait` is the longest it will wait before one retry, in seconds (default 10): if the API asks for longer, for example because the monthly quota has run out, the error is thrown straight away. Retrying is off by default.
 
 To check your plan's limits and your usage at any time, use [Fetch the current token](#fetch-the-current-token).
 
@@ -187,9 +207,9 @@ try {
 } catch (error) {
   if (error instanceof WriteRuleError) {
     // denied: no rule allowed the write (403)
-    // otherwise: it failed a check (400), and error.message is the message
-    // the rule's author wrote
-    console.log(error.denied, error.message, error.rule);
+    // otherwise: it failed a check (400), and error.apiMessage is the
+    // message the rule's author wrote
+    console.log(error.denied, error.apiMessage, error.rule);
   }
 }
 ```
@@ -222,7 +242,7 @@ to write only if nobody else has changed it since you read it:
 
 ```ts
 const item = await jsonpad.fetchItem('games', gameId);
-const etag = jsonpad.lastResponseMeta?.etag;
+const etag = jsonpad.lastResponse?.etag;
 
 try {
   await jsonpad.updateItemData('games', gameId, next, { ifMatch: etag });
@@ -233,7 +253,7 @@ try {
 }
 ```
 
-Every item read and write puts the item's ETag in `lastResponseMeta.etag`, so a
+Every item read and write puts the item's ETag in `lastResponse.etag`, so a
 client that keeps writing the same item can pass the previous write's ETag
 along without fetching it again.
 
@@ -846,9 +866,26 @@ function searchList(
     // the items owned by that identity
     // Default is false
     includeGuarded?: boolean;
+
+    // The page of results to fetch, and the number of results per page
+    // Defaults are page 1 and 10 results (at most 100)
+    page?: number;
+    limit?: number;
+
+    // Only search items with an alias containing this value
+    alias?: string;
+
+    // Only search items with these tags (see fetchItems)
+    tagged?: string | string[];
+
+    // Only search items that match a filterable index, by its path name, with
+    // the same filters as fetchItems, e.g. { starts: 'after:2026-12-03' }
+    [key: string]: any;
   }
 ): Promise<SearchResult[]>;
 ```
+
+Results are sorted best match first. The total number of results and pages are sent in headers, so they're in `jsonpad.lastResponse.total` and `jsonpad.lastResponse.pages` after the call.
 
 Example:
 
@@ -861,6 +898,18 @@ const results: SearchResult[] = await jsonpad.searchList(
     includeData: true,
   }
 );
+```
+
+Searching upcoming music events, 20 at a time:
+
+```ts
+const results = await jsonpad.searchList('events', 'jazz', {
+  includeItems: true,
+  starts: `after:${new Date().toISOString()}`,
+  category: 'eq:music',
+  limit: 20,
+});
+const { total, pages } = jsonpad.lastResponse!;
 ```
 
 Example result:
@@ -1332,6 +1381,9 @@ function fetchItems(
 
     // Filter items by an indexed field
     // This should match the path name of an index in the list
+    // String indexes match anywhere in the value, or the whole value with eq:
+    // (e.g. { category: 'eq:music' }); number indexes take lt:, lte:, gt:,
+    // gte:; date indexes take before: and after:
     [key: string]: any;
   },
   identity?: {
@@ -1412,6 +1464,9 @@ function fetchItemsData<T = any>(
 
     // Filter items by an indexed field
     // This should match the path name of an index in the list
+    // String indexes match anywhere in the value, or the whole value with eq:
+    // (e.g. { category: 'eq:music' }); number indexes take lt:, lte:, gt:,
+    // gte:; date indexes take before: and after:
     [key: string]: any;
 
     // Include guarded values in the response?
@@ -1757,7 +1812,7 @@ function restoreItem(
     includeGuarded?: boolean;
 
     // The item's ETag, from the etag header of the response you last read or
-    // wrote it with (jsonpad.lastResponseMeta?.etag)
+    // wrote it with (jsonpad.lastResponse?.etag)
     // The write only happens if the item hasn't changed since; otherwise it
     // throws a PreconditionFailedError (412)
     ifMatch?: string;
@@ -1822,7 +1877,7 @@ function updateItem(
     includeGuarded?: boolean;
 
     // The item's ETag, from the etag header of the response you last read or
-    // wrote it with (jsonpad.lastResponseMeta?.etag)
+    // wrote it with (jsonpad.lastResponse?.etag)
     // The write only happens if the item hasn't changed since; otherwise it
     // throws a PreconditionFailedError (412)
     ifMatch?: string;
@@ -1880,7 +1935,7 @@ function updateItemData(
     includeGuarded?: boolean;
 
     // The item's ETag, from the etag header of the response you last read or
-    // wrote it with (jsonpad.lastResponseMeta?.etag)
+    // wrote it with (jsonpad.lastResponse?.etag)
     // The write only happens if the item hasn't changed since; otherwise it
     // throws a PreconditionFailedError (412)
     ifMatch?: string;
@@ -1938,7 +1993,7 @@ function replaceItemData(
     includeGuarded?: boolean;
 
     // The item's ETag, from the etag header of the response you last read or
-    // wrote it with (jsonpad.lastResponseMeta?.etag)
+    // wrote it with (jsonpad.lastResponse?.etag)
     // The write only happens if the item hasn't changed since; otherwise it
     // throws a PreconditionFailedError (412)
     ifMatch?: string;
@@ -1996,7 +2051,7 @@ function patchItemData(
     includeGuarded?: boolean;
 
     // The item's ETag, from the etag header of the response you last read or
-    // wrote it with (jsonpad.lastResponseMeta?.etag)
+    // wrote it with (jsonpad.lastResponse?.etag)
     // The write only happens if the item hasn't changed since; otherwise it
     // throws a PreconditionFailedError (412)
     ifMatch?: string;
@@ -2048,7 +2103,7 @@ function deleteItem(
   },
   options?: {
     // The item's ETag, from the etag header of the response you last read or
-    // wrote it with (jsonpad.lastResponseMeta?.etag)
+    // wrote it with (jsonpad.lastResponse?.etag)
     // The delete only happens if the item hasn't changed since; otherwise it
     // throws a PreconditionFailedError (412)
     ifMatch?: string;
@@ -2088,7 +2143,7 @@ function deleteItemData(
     includeGuarded?: boolean;
 
     // The item's ETag, from the etag header of the response you last read or
-    // wrote it with (jsonpad.lastResponseMeta?.etag)
+    // wrote it with (jsonpad.lastResponse?.etag)
     // The write only happens if the item hasn't changed since; otherwise it
     // throws a PreconditionFailedError (412)
     ifMatch?: string;
@@ -4004,9 +4059,10 @@ type PaginatedRequest<T extends string> = {
 
 ```ts
 type PaginatedResponse<T = any> = {
-  page: number;
-  limit: number;
-  total: number;
+  page: number;   // starting at 1
+  limit: number;  // the most results on a page
+  total: number;  // how many results there are on every page together
+  pages: number;  // how many pages there are
   data: T[];
 };
 ```
@@ -4172,6 +4228,16 @@ type ResponseMeta = {
 
   // On a 429 response, how many seconds to wait before retrying
   retryAfter: number | null;
+
+  // The item's ETag, on a response that carries one (fetching or writing an
+  // item)
+  etag?: string | null;
+
+  // On a paged response, the total number of results and pages. Paginated
+  // responses have these in the body too; searchList() results only have
+  // them here
+  total?: number | null;
+  pages?: number | null;
 };
 ```
 
@@ -4190,7 +4256,15 @@ See [Errors](https://jsonpad.io/docs/errors) for a list of error codes.
 
 ```ts
 class JSONPadError extends Error {
+  // The API's message, to show to a person, or null if the response wasn't a
+  // jsonpad error
+  apiMessage: string | null;
+
   // The raw response body
+  body: string;
+
+  // The raw response body as well, for compatibility. From SDK 3.0 it will be
+  // the API's message, like apiMessage
   message: string;
 
   // The HTTP status code, e.g. 429
@@ -4201,6 +4275,10 @@ class JSONPadError extends Error {
 
   // The jsonpad error name, e.g. 'RATE_LIMIT_EXCEEDED'
   errorName: string | null;
+
+  // Structured information, when the API sends any: e.g. the rule that
+  // refused a write, or the diagnostics for rules that don't compile
+  details: Record<string, any> | null;
 
   // How many seconds to wait before retrying, on a 429 response or a 409
   // INDEX_BUILDING response

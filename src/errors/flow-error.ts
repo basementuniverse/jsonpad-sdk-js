@@ -41,14 +41,10 @@ export class FlowError extends JSONPadError {
   }
 
   /**
-   * The message the flow failed with (JSONPadError's `message` is the raw
-   * response body)
+   * The message the flow failed with. The same as `apiMessage`, falling back
+   * to the raw response body
    */
   public get flowMessage(): string {
-    try {
-      return JSON.parse(this.message).message ?? this.message;
-    } catch {
-      return this.message;
-    }
+    return this.apiMessage ?? this.body;
   }
 }
