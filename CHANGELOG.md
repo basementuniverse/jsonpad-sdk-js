@@ -8,6 +8,35 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Dates are npm publish dates. Entries up to and including 1.6.5 were backfilled
 on 2026-09-14 from git history and are deliberately brief.
 
+## [3.0.0] - Unreleased
+
+### Breaking
+
+- **`JSONPadError.message` is the API's message**, e.g. a write rule's
+  message or "Validation error (...)", so it can be shown to a person. It was
+  the raw response body, which is still in `error.body`. If the response
+  wasn't a jsonpad error, `message` is the body, or `HTTP <status>` when
+  there is none. Code that ran `JSON.parse(error.message)` should use
+  `error.body`, or the parsed fields (`code`, `errorName`, `apiMessage`,
+  `details`).
+- **The package has an `exports` map.** Only the package itself,
+  `package.json` and files under `build/` can be imported; deep imports of
+  anything else no longer resolve.
+
+### Fixed
+
+- **A default import works in Node's ES modules.** `import JSONPad from
+  '@basementuniverse/jsonpad-sdk'` gave the whole module object, so code had
+  to call `new JSONPad.default(...)`. There's now an ES module build
+  (`build/jsonpad-sdk.mjs`, with its own types) that `import` resolves to, and
+  the default import is the `JSONPad` class. `require()` and script tags still
+  get the UMD build, unchanged: `require(...).default` is the class, and so is
+  `JSONPad.default` in a browser. Change any `.default` in ES module code.
+
+### Added
+
+- `build/jsonpad-sdk.mjs` can also be loaded with `<script type="module">`.
+
 ## [2.5.0] - Unreleased
 
 ### Added

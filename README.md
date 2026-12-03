@@ -13,10 +13,10 @@ npm install @basementuniverse/jsonpad-sdk
 To use the SDK in the browser, you can include it directly from a local file or CDN.
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@basementuniverse/jsonpad-sdk@1.6.1/build/jsonpad-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@basementuniverse/jsonpad-sdk@3/build/jsonpad-sdk.js"></script>
 ```
 
-If you'd prefer to download it and include the file manually, you only need `build/jsonpad-sdk.js` from the package.
+If you'd prefer to download it and include the file manually, you only need `build/jsonpad-sdk.js` from the package. For `<script type="module">`, use `build/jsonpad-sdk.mjs` instead.
 
 Type definitions are included in the package for TypeScript users. These are in `/build/jsonpad-sdk.d.ts`.
 
@@ -26,23 +26,23 @@ See [Types](#types) for a reference of the types available in the SDK.
 
 Create an instance of the JSONPad SDK and pass in your API token:
 
-Node (JS):
-
-```js
-const JSONPad = require('@basementuniverse/jsonpad-sdk').default;
-
-const jsonpad = new JSONPad('your-api-token');
-```
-
-Node (TS):
+ES modules (Node, TypeScript and bundlers):
 
 ```ts
-import JSONPad from '@basementuniverse/jsonpad-sdk';
+import JSONPad, { JSONPadError } from '@basementuniverse/jsonpad-sdk';
 
 const jsonpad = new JSONPad('your-api-token');
 ```
 
-Browser:
+CommonJS (`require`):
+
+```js
+const { default: JSONPad, JSONPadError } = require('@basementuniverse/jsonpad-sdk');
+
+const jsonpad = new JSONPad('your-api-token');
+```
+
+Browser, with a script tag:
 
 ```html
 <script>
@@ -51,6 +51,18 @@ const jsonpad = new JSONPad.default('your-api-token');
 
 </script>
 ```
+
+Browser, as a module:
+
+```html
+<script type="module">
+import JSONPad from 'https://cdn.jsdelivr.net/npm/@basementuniverse/jsonpad-sdk@3/build/jsonpad-sdk.mjs';
+
+const jsonpad = new JSONPad('your-api-token');
+</script>
+```
+
+Before 3.0, a default import in Node's ES modules gave the whole module, so code had to use `JSONPad.default`. That's no longer needed: change `new JSONPad.default(...)` (or `sdk.default`) to `new JSONPad(...)`.
 
 You can also pass in an identity group and identity token if you're using identities and you want to cache an identity's credentials in the SDK instance for subsequent requests:
 
@@ -118,7 +130,7 @@ try {
 }
 ```
 
-To show a person why a request failed, use `error.apiMessage`: the API's own message, e.g. the message a write rule's author wrote. (`error.message` is the raw response body until SDK 3.0.)
+`error.message` is the API's own message, e.g. the message a write rule's author wrote, so it can be shown to a person. `error.apiMessage` is the same, or `null` when the response wasn't a jsonpad error (`message` then falls back to the response body). The raw response body is in `error.body`. (Before SDK 3.0, `message` was the raw body.)
 
 ### Retrying automatically
 
@@ -4263,8 +4275,8 @@ class JSONPadError extends Error {
   // The raw response body
   body: string;
 
-  // The raw response body as well, for compatibility. From SDK 3.0 it will be
-  // the API's message, like apiMessage
+  // The API's message, or the response body (or "HTTP <status>") when the
+  // response wasn't a jsonpad error. Before 3.0, it was always the raw body
   message: string;
 
   // The HTTP status code, e.g. 429

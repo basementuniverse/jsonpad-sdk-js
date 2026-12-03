@@ -106,8 +106,8 @@ declare class JSONPadError extends Error {
      * The API's message, e.g. "Validation error (...)" or the message a write
      * rule's author wrote, or null if the response wasn't a jsonpad error
      *
-     * Use this to show the reason to a person. `message` is the raw response
-     * body until SDK 3.0, where it becomes this
+     * `message` is the same, falling back to the response body (or the status)
+     * when the response wasn't a jsonpad error
      */
     readonly apiMessage: string | null;
     /**

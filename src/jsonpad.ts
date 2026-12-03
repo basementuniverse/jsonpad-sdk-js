@@ -2126,7 +2126,7 @@ export class JSONPad extends EventTarget {
       if (error instanceof JSONPadError && error.status === 422) {
         let responseBody: any = null;
         try {
-          responseBody = JSON.parse(error.message);
+          responseBody = JSON.parse(error.body);
         } catch {}
 
         if (responseBody && Array.isArray(responseBody.changes)) {

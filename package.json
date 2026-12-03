@@ -13,10 +13,26 @@
     "url": "https://github.com/basementuniverse/jsonpad-sdk-js/issues"
   },
   "main": "build/jsonpad-sdk.js",
+  "module": "build/jsonpad-sdk.mjs",
   "types": "build/jsonpad-sdk.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./build/jsonpad-sdk.d.mts",
+        "default": "./build/jsonpad-sdk.mjs"
+      },
+      "require": {
+        "types": "./build/jsonpad-sdk.d.ts",
+        "default": "./build/jsonpad-sdk.js"
+      }
+    },
+    "./package.json": "./package.json",
+    "./build/*": "./build/*"
+  },
   "scripts": {
-    "build": "rollup -c && npm run clean",
-    "clean": "rm -rf build/types build/utilities build/models build/errors build/events build/index.d.ts build/jsonpad.d.ts build/constants.d.ts"
+    "build": "rollup -c && npm run clean && cp build/jsonpad-sdk.d.ts build/jsonpad-sdk.d.mts",
+    "clean": "rm -rf build/types build/utilities build/models build/errors build/events build/index.d.ts build/jsonpad.d.ts build/constants.d.ts",
+    "test:smoke": "node test/smoke.mjs && node test/smoke.cjs"
   },
   "devDependencies": {
     "-": "^0.0.1",
