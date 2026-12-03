@@ -389,6 +389,10 @@ export class JSONPad extends EventTarget {
    * 'eq:music' }`), `alias` and `tagged`, and paged with `page` and `limit`
    * (10 results a page by default). The total number of results and pages are
    * in `lastResponse.total` and `lastResponse.pages`
+   *
+   * Like the other item reads, this sends the identity if there is one, which
+   * adds the identity's own items (`view-with-identity`) to the items the
+   * token can view. Use `identityId` to search only one identity's items
    */
   public async searchList(
     listId: string,
@@ -400,9 +404,11 @@ export class JSONPad extends EventTarget {
       page: number;
       limit: number;
       alias: string;
+      identityId: string;
       tagged: string | string[];
       [key: string]: any;
-    }>
+    }>,
+    identity?: IdentityParameter
   ): Promise<SearchResult[]> {
     return (await this.request<
       ({
@@ -415,10 +421,18 @@ export class JSONPad extends EventTarget {
             item: ConstructorParameters<typeof Item>[0];
           }
       ))[]
-    >(this.token, 'GET', `/lists/${listId}/search`, {
-      query,
-      ...parameters,
-    }))!.map((result): SearchResult => {
+    >(
+      this.token,
+      'GET',
+      `/lists/${listId}/search`,
+      {
+        query,
+        ...parameters,
+      },
+      undefined,
+      identity?.ignore ? undefined : identity?.group ?? this.identityGroup,
+      identity?.ignore ? undefined : identity?.token ?? this.identityToken
+    ))!.map((result): SearchResult => {
       if ('item' in result) {
         return {
           relevance: result.relevance,

@@ -1401,6 +1401,10 @@ declare class JSONPad extends EventTarget {
      * 'eq:music' }`), `alias` and `tagged`, and paged with `page` and `limit`
      * (10 results a page by default). The total number of results and pages are
      * in `lastResponse.total` and `lastResponse.pages`
+     *
+     * Like the other item reads, this sends the identity if there is one, which
+     * adds the identity's own items (`view-with-identity`) to the items the
+     * token can view. Use `identityId` to search only one identity's items
      */
     searchList(listId: string, query: string, parameters?: Partial<{
         includeItems: boolean;
@@ -1409,9 +1413,10 @@ declare class JSONPad extends EventTarget {
         page: number;
         limit: number;
         alias: string;
+        identityId: string;
         tagged: string | string[];
         [key: string]: any;
-    }>): Promise<SearchResult[]>;
+    }>, identity?: IdentityParameter): Promise<SearchResult[]>;
     /**
      * Fetch stats for a list
      */

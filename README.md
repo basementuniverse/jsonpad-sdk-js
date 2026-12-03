@@ -887,17 +887,23 @@ function searchList(
     // Only search items with an alias containing this value
     alias?: string;
 
+    // Only search items owned by the identity with this id (see fetchItems)
+    identityId?: string;
+
     // Only search items with these tags (see fetchItems)
     tagged?: string | string[];
 
     // Only search items that match a filterable index, by its path name, with
     // the same filters as fetchItems, e.g. { starts: 'after:2026-12-03' }
     [key: string]: any;
-  }
+  },
+  identity?: IdentityParameter
 ): Promise<SearchResult[]>;
 ```
 
-Results are sorted best match first. The total number of results and pages are sent in headers, so they're in `jsonpad.lastResponse.total` and `jsonpad.lastResponse.pages` after the call.
+Results are sorted best match first.
+
+With identity credentials (see Fetch all items), the search covers the items the token can view plus the identity's own items. To search only the identity's own items, pass its id as `identityId`. The total number of results and pages are sent in headers, so they're in `jsonpad.lastResponse.total` and `jsonpad.lastResponse.pages` after the call.
 
 Example:
 
@@ -1372,8 +1378,9 @@ function fetchItems(
     readonly?: boolean;
 
     // Filter for items owned by the identity with this id
-    // This is ignored when using identity credentials, since only items owned
-    // by that identity will be visible
+    // With identity credentials, the results are the items the token can view
+    // plus the identity's own items, so pass the identity's own id to get only
+    // its own items
     identityId?: string;
 
     // Should we include the item data for each item in the response?
@@ -1461,8 +1468,9 @@ function fetchItemsData<T = any>(
     readonly?: boolean;
 
     // Filter for items owned by the identity with this id
-    // This is ignored when using identity credentials, since only items owned
-    // by that identity will be visible
+    // With identity credentials, the results are the items the token can view
+    // plus the identity's own items, so pass the identity's own id to get only
+    // its own items
     identityId?: string;
 
     // Optionally only include a part of each item's data in the response
