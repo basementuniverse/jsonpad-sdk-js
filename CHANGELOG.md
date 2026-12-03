@@ -8,7 +8,7 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Dates are npm publish dates. Entries up to and including 1.6.5 were backfilled
 on 2026-09-14 from git history and are deliberately brief.
 
-## [3.0.0] - Unreleased
+## [3.0.0] - 2026-12-03
 
 ### Breaking
 
@@ -37,7 +37,7 @@ on 2026-09-14 from git history and are deliberately brief.
 
 - `build/jsonpad-sdk.mjs` can also be loaded with `<script type="module">`.
 
-## [2.5.0]
+## [2.5.0] - 2026-12-03
 
 ### Added
 
