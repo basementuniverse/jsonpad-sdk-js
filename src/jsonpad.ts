@@ -58,6 +58,17 @@ import sendRequest, { requestWithResponse } from './utilities/request';
 
 export type JSONPadOptions = {
   /**
+   * The identity group to sign in to. Leave it out for the default group
+   */
+  identityGroup?: string;
+
+  /**
+   * An identity token, from `loginIdentity()` or `registerIdentity()`, to
+   * make requests as that identity
+   */
+  identityToken?: string;
+
+  /**
    * The API's base URL, e.g. for a local development server. Defaults to
    * https://api.jsonpad.io
    */
@@ -106,16 +117,50 @@ export class JSONPad extends EventTarget {
 
   private retry: Required<RetryOptions> | null;
 
+  private token: string;
+
+  private identityGroup?: string;
+
+  private identityToken?: string;
+
   /**
    * Create a new JSONPad client instance
+   *
+   * @example
+   * new JSONPad(token);
+   * new JSONPad(token, { retry: true });
+   * new JSONPad(token, { identityGroup, identityToken, retry: true });
+   */
+  public constructor(token: string, options?: JSONPadOptions);
+
+  /**
+   * Create a new JSONPad client instance, with the identity group and token
+   * as separate arguments (the options object form is easier to read)
    */
   public constructor(
-    private token: string,
-    private identityGroup?: string,
-    private identityToken?: string,
+    token: string,
+    identityGroup?: string,
+    identityToken?: string,
+    options?: JSONPadOptions
+  );
+
+  public constructor(
+    token: string,
+    identityGroupOrOptions?: string | JSONPadOptions,
+    identityToken?: string,
     options: JSONPadOptions = {}
   ) {
     super();
+    if (
+      identityGroupOrOptions !== null &&
+      typeof identityGroupOrOptions === 'object'
+    ) {
+      options = identityGroupOrOptions;
+      identityGroupOrOptions = undefined;
+    }
+    this.token = token;
+    this.identityGroup = identityGroupOrOptions ?? options.identityGroup;
+    this.identityToken = identityToken ?? options.identityToken;
     this.apiUrl = (options.apiUrl ?? constants.API_URL).replace(/\/+$/, '');
     this.userAgent = options.userAgent || undefined;
     this.retry = options.retry

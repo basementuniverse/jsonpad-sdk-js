@@ -64,31 +64,40 @@ const jsonpad = new JSONPad('your-api-token');
 
 Before 3.0, a default import in Node's ES modules gave the whole module, so code had to use `JSONPad.default`. That's no longer needed: change `new JSONPad.default(...)` (or `sdk.default`) to `new JSONPad(...)`.
 
-You can also pass in an identity group and identity token if you're using identities and you want to cache an identity's credentials in the SDK instance for subsequent requests:
+The second argument sets options. `apiUrl` points the SDK at a different API, e.g. a local development server:
 
 ```ts
-const jsonpad = new JSONPad(
-  'your-api-token',
-  'your-identity-group',
-  'your-identity-token'
-);
+const jsonpad = new JSONPad('your-api-token', {
+  apiUrl: 'http://localhost:8000',
+});
 ```
 
-A fourth argument sets options. `apiUrl` points the SDK at a different API, e.g. a
-local development server:
+If you're using identities, you can pass in an identity group and identity token to cache an identity's credentials in the SDK instance for subsequent requests:
 
 ```ts
-const jsonpad = new JSONPad('your-api-token', undefined, undefined, {
-  apiUrl: 'http://localhost:8000',
+const jsonpad = new JSONPad('your-api-token', {
+  identityGroup: 'your-identity-group',
+  identityToken: 'your-identity-token',
 });
 ```
 
 `userAgent` is sent as the `User-Agent` header of every request, so you can tell your app's or tool's traffic apart in logs. Browsers may not let scripts set it, in which case it's left out:
 
 ```ts
-const jsonpad = new JSONPad('your-api-token', undefined, undefined, {
+const jsonpad = new JSONPad('your-api-token', {
   userAgent: 'my-app/1.0',
 });
+```
+
+The identity group and token can also be passed as the second and third arguments, with the options fourth. Before SDK 3.2 that was the only way, so you'll see it in older code:
+
+```ts
+const jsonpad = new JSONPad(
+  'your-api-token',
+  'your-identity-group',
+  'your-identity-token',
+  { retry: true }
+);
 ```
 
 `retry` retries requests refused by the rate limit: see [Retrying automatically](#retrying-automatically).
@@ -137,7 +146,7 @@ try {
 With the `retry` option, the SDK waits and retries a request that was refused because of the rate limit (429), or because an index it needs is still being built (409 `INDEX_BUILDING`). A refused request wasn't carried out, so sending it again is safe. It waits for as long as the API asks (`Retry-After`), or 1, 2, 4… seconds if it doesn't say:
 
 ```ts
-const jsonpad = new JSONPad('your-api-token', undefined, undefined, {
+const jsonpad = new JSONPad('your-api-token', {
   retry: true, // or { attempts: 3, maxWait: 10 }
 });
 

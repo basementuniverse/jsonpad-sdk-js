@@ -8,6 +8,18 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Dates are npm publish dates. Entries up to and including 1.6.5 were backfilled
 on 2026-09-14 from git history and are deliberately brief.
 
+## [3.2.0] - 2026-12-07
+
+### Added
+
+- **The options object can be the second argument**, and takes
+  `identityGroup` and `identityToken`:
+  `new JSONPad(token, { identityGroup, identityToken, retry: true })`.
+  A first client no longer needs two `undefined`s to get to its options
+  (`new JSONPad(token, { retry: true })`). The positional form,
+  `new JSONPad(token, identityGroup?, identityToken?, options?)`, still
+  works; when both give an identity, the positional arguments win.
+
 ## [3.1.0] - 2026-12-04
 
 Needs the JSONPad API from the 2026-12-04 release: an older API only

@@ -1276,6 +1276,15 @@ declare class RetryEvent extends globalThis.Event {
 
 type JSONPadOptions = {
     /**
+     * The identity group to sign in to. Leave it out for the default group
+     */
+    identityGroup?: string;
+    /**
+     * An identity token, from `loginIdentity()` or `registerIdentity()`, to
+     * make requests as that identity
+     */
+    identityToken?: string;
+    /**
      * The API's base URL, e.g. for a local development server. Defaults to
      * https://api.jsonpad.io
      */
@@ -1308,17 +1317,27 @@ type RetryOptions = {
     maxWait?: number;
 };
 declare class JSONPad extends EventTarget {
-    private token;
-    private identityGroup?;
-    private identityToken?;
     private lastResponseMeta;
     private apiUrl;
     private userAgent;
     private retry;
+    private token;
+    private identityGroup?;
+    private identityToken?;
     /**
      * Create a new JSONPad client instance
+     *
+     * @example
+     * new JSONPad(token);
+     * new JSONPad(token, { retry: true });
+     * new JSONPad(token, { identityGroup, identityToken, retry: true });
      */
-    constructor(token: string, identityGroup?: string | undefined, identityToken?: string | undefined, options?: JSONPadOptions);
+    constructor(token: string, options?: JSONPadOptions);
+    /**
+     * Create a new JSONPad client instance, with the identity group and token
+     * as separate arguments (the options object form is easier to read)
+     */
+    constructor(token: string, identityGroup?: string, identityToken?: string, options?: JSONPadOptions);
     /**
      * Rate limit and quota information from the most recent response, or null
      * if no requests have been made yet
