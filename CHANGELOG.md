@@ -8,6 +8,15 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Dates are npm publish dates. Entries up to and including 1.6.5 were backfilled
 on 2026-09-14 from git history and are deliberately brief.
 
+## [Unreleased]
+
+### Changed
+
+- The README and `updateItemData()`'s doc comment say how a merge works: a
+  JSON merge patch (RFC 7386), so arrays are replaced and `null` removes a
+  key. That's the API's behaviour from 2026-12-08 (it used to concatenate
+  arrays); the SDK's code is unchanged.
+
 ## [3.2.0] - 2026-12-07
 
 ### Added

@@ -1590,7 +1590,8 @@ declare class JSONPad extends EventTarget {
         ifMatch: string;
     }>, identity?: IdentityParameter): Promise<Item>;
     /**
-     * Update an item's data
+     * Update an item's data with a JSON merge patch (RFC 7386): objects merge,
+     * arrays are replaced, and null removes a key
      */
     updateItemData<T = any>(listId: string, itemId: string, data: T, parameters?: Partial<{
         pointer: string;

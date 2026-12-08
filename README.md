@@ -1942,11 +1942,16 @@ const item: Item = await jsonpad.updateItem(
 
 ### Update an item's data
 
+The data is a JSON merge patch ([RFC 7386](https://www.rfc-editor.org/rfc/rfc7386)):
+objects are merged key by key, so fields you leave out stay as they are; an
+array replaces the whole array; and `null` removes a key. To add or remove one
+array element, use `patchItemData()`.
+
 ```ts
 function updateItemData(
   listId: string, // The list id or path name
   itemId: string, // The item id or alias
-  data: any, // The new item data
+  data: any, // A JSON merge patch to apply to the item's data
   parameters?: {
     // Optionally update an item's data at a specific location
     // This uses JSON Pointer syntax

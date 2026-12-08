@@ -927,7 +927,8 @@ export class JSONPad extends EventTarget {
   }
 
   /**
-   * Update an item's data
+   * Update an item's data with a JSON merge patch (RFC 7386): objects merge,
+   * arrays are replaced, and null removes a key
    */
   public async updateItemData<T = any>(
     listId: string,
