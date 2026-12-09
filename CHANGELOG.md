@@ -8,6 +8,15 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Dates are npm publish dates. Entries up to and including 1.6.5 were backfilled
 on 2026-09-14 from git history and are deliberately brief.
 
+## [Unreleased]
+
+### Changed
+
+- The README and `searchItems()` doc comment describe the new `ne:`,
+  `is:missing` and `is:present` index filters (e.g. `{ status: 'ne:hidden' }`
+  keeps items that have no `status`). Filters are passed through as they are,
+  so they work with earlier versions too. Documentation only.
+
 ## [3.2.1] - 2026-12-08
 
 ### Changed

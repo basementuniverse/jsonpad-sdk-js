@@ -431,7 +431,7 @@ export class JSONPad extends EventTarget {
    *
    * Results can be narrowed down with the same index filters as fetchItems()
    * (by index path name, e.g. `{ starts: 'after:2026-12-03', category:
-   * 'eq:music' }`), `alias` and `tagged`, and paged with `page` and `limit`
+   * 'eq:music', status: 'ne:hidden' }`), `alias` and `tagged`, and paged with `page` and `limit`
    * (10 results a page by default). The total number of results and pages are
    * in `lastResponse.total` and `lastResponse.pages`
    *

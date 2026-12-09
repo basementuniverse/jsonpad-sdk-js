@@ -1411,7 +1411,10 @@ function fetchItems(
     // This should match the path name of an index in the list
     // String indexes match anywhere in the value, or the whole value with eq:
     // (e.g. { category: 'eq:music' }); number indexes take lt:, lte:, gt:,
-    // gte:; date indexes take before: and after:
+    // gte:; date indexes take before: and after:. These skip items with no
+    // value for the index; ne: (e.g. { status: 'ne:hidden' }) matches anything
+    // but a value, missing ones included, and is:missing / is:present match
+    // by whether there's a value
     [key: string]: any;
   },
   identity?: {
@@ -1495,7 +1498,10 @@ function fetchItemsData<T = any>(
     // This should match the path name of an index in the list
     // String indexes match anywhere in the value, or the whole value with eq:
     // (e.g. { category: 'eq:music' }); number indexes take lt:, lte:, gt:,
-    // gte:; date indexes take before: and after:
+    // gte:; date indexes take before: and after:. These skip items with no
+    // value for the index; ne: (e.g. { status: 'ne:hidden' }) matches anything
+    // but a value, missing ones included, and is:missing / is:present match
+    // by whether there's a value
     [key: string]: any;
 
     // Include guarded values in the response?
