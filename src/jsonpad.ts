@@ -3,6 +3,7 @@ import { IndexBuildError, JSONPadError } from './errors';
 import { ResponseEvent, RetryEvent } from './events';
 import { Event, Identity, Index, Item, List, Token } from './models';
 import {
+  CommonFilters,
   CompleteIdentityOAuthOptions,
   EventOrderBy,
   IdentityEventType,
@@ -13,6 +14,7 @@ import {
   IdentityStats,
   IdentityTokenRequest,
   IdentityTokenRequestResult,
+  IndexBuildStatus,
   IndexEventType,
   IndexOrderBy,
   IndexStats,
@@ -393,7 +395,8 @@ export class JSONPad extends EventTarget {
    */
   public async fetchLists(
     parameters?: Partial<
-      PaginatedRequest<ListOrderBy> & {
+      PaginatedRequest<ListOrderBy> &
+        CommonFilters & {
         name: string;
         pathName: string;
         pinned: boolean;
@@ -649,7 +652,8 @@ export class JSONPad extends EventTarget {
   public async fetchItems<T = any>(
     listId: string,
     parameters?: Partial<
-      PaginatedRequest<ItemOrderBy> & {
+      PaginatedRequest<ItemOrderBy> &
+        CommonFilters & {
         alias: string;
         readonly: boolean;
         identityId: string;
@@ -684,7 +688,8 @@ export class JSONPad extends EventTarget {
   public async fetchItemsData<T = any>(
     listId: string,
     parameters?: Partial<
-      PaginatedRequest<ItemOrderBy> & {
+      PaginatedRequest<ItemOrderBy> &
+        CommonFilters & {
         path: string;
         pointer: string;
         alias: string;
@@ -1144,12 +1149,17 @@ export class JSONPad extends EventTarget {
   public async fetchIndexes(
     listId: string,
     parameters?: Partial<
-      PaginatedRequest<IndexOrderBy> & {
+      PaginatedRequest<IndexOrderBy> &
+        CommonFilters & {
         name: string;
         pathName: string;
         valueType: IndexValueType;
         alias: boolean;
         guard: boolean;
+        sorting: boolean;
+        filtering: boolean;
+        searching: boolean;
+        buildStatus: IndexBuildStatus;
         defaultOrderDirection: OrderDirection;
         tagged: string | string[];
       }
@@ -1390,10 +1400,13 @@ export class JSONPad extends EventTarget {
    */
   public async fetchIdentities(
     parameters?: Partial<
-      PaginatedRequest<IdentityOrderBy> & {
+      PaginatedRequest<IdentityOrderBy> &
+        CommonFilters & {
         group: string;
         name: string;
         displayName: string;
+        lastLoginAfter: Date | string;
+        lastLoginBefore: Date | string;
         tagged: string | string[];
       }
     >

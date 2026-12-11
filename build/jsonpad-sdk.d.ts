@@ -152,6 +152,36 @@ declare class FlowError extends JSONPadError {
     get flowMessage(): string;
 }
 
+/**
+ * Filters that the endpoints for fetching a page of lists, items, indexes or
+ * identities all accept
+ */
+type CommonFilters = {
+    /**
+     * Only fetch resources with this text in them, ignoring case. Which fields
+     * it looks at depends on the resource: names, path names and descriptions
+     * for lists and indexes, aliases and descriptions for items, and names and
+     * display names for identities
+     */
+    search: string;
+    /**
+     * Only fetch resources created at or after this date and time
+     */
+    createdAfter: Date | string;
+    /**
+     * Only fetch resources created before this date and time
+     */
+    createdBefore: Date | string;
+    /**
+     * Only fetch resources last updated at or after this date and time
+     */
+    updatedAfter: Date | string;
+    /**
+     * Only fetch resources last updated before this date and time
+     */
+    updatedBefore: Date | string;
+};
+
 type EventOrderBy = 'createdAt' | 'type';
 
 type EventStream = 'list' | 'item' | 'index';
@@ -1397,7 +1427,7 @@ declare class JSONPad extends EventTarget {
     /**
      * Fetch a page of lists
      */
-    fetchLists(parameters?: Partial<PaginatedRequest<ListOrderBy> & {
+    fetchLists(parameters?: Partial<PaginatedRequest<ListOrderBy> & CommonFilters & {
         name: string;
         pathName: string;
         pinned: boolean;
@@ -1490,7 +1520,7 @@ declare class JSONPad extends EventTarget {
     /**
      * Fetch a page of items
      */
-    fetchItems<T = any>(listId: string, parameters?: Partial<PaginatedRequest<ItemOrderBy> & {
+    fetchItems<T = any>(listId: string, parameters?: Partial<PaginatedRequest<ItemOrderBy> & CommonFilters & {
         alias: string;
         readonly: boolean;
         identityId: string;
@@ -1504,7 +1534,7 @@ declare class JSONPad extends EventTarget {
      * Fetch a page of items, and only return each item's data or a part of the
      * item's data
      */
-    fetchItemsData<T = any>(listId: string, parameters?: Partial<PaginatedRequest<ItemOrderBy> & {
+    fetchItemsData<T = any>(listId: string, parameters?: Partial<PaginatedRequest<ItemOrderBy> & CommonFilters & {
         path: string;
         pointer: string;
         alias: string;
@@ -1668,12 +1698,16 @@ declare class JSONPad extends EventTarget {
     /**
      * Fetch a page of indexes
      */
-    fetchIndexes(listId: string, parameters?: Partial<PaginatedRequest<IndexOrderBy> & {
+    fetchIndexes(listId: string, parameters?: Partial<PaginatedRequest<IndexOrderBy> & CommonFilters & {
         name: string;
         pathName: string;
         valueType: IndexValueType;
         alias: boolean;
         guard: boolean;
+        sorting: boolean;
+        filtering: boolean;
+        searching: boolean;
+        buildStatus: IndexBuildStatus;
         defaultOrderDirection: OrderDirection;
         tagged: string | string[];
     }>): Promise<PaginatedResponse<Index>>;
@@ -1753,10 +1787,12 @@ declare class JSONPad extends EventTarget {
     /**
      * Fetch a page of identities
      */
-    fetchIdentities(parameters?: Partial<PaginatedRequest<IdentityOrderBy> & {
+    fetchIdentities(parameters?: Partial<PaginatedRequest<IdentityOrderBy> & CommonFilters & {
         group: string;
         name: string;
         displayName: string;
+        lastLoginAfter: Date | string;
+        lastLoginBefore: Date | string;
         tagged: string | string[];
     }>): Promise<PaginatedResponse<Identity>>;
     /**

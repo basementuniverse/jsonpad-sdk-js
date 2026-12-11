@@ -836,6 +836,18 @@ function fetchLists(
     // Only fetch lists with these tags (see Tags). A comma-separated string matches any of the tags,
     // and an array requires one match from every element
     tagged?: string | string[];
+
+    // Only fetch lists with this text in their names, path names or descriptions (case-insensitive)
+    search?: string;
+
+    // Only fetch lists created at or after / before a date and time (a Date or
+    // an ISO 8601 string)
+    createdAfter?: Date | string;
+    createdBefore?: Date | string;
+
+    // Only fetch lists last updated at or after / before a date and time
+    updatedAfter?: Date | string;
+    updatedBefore?: Date | string;
   }
 ): Promise<PaginatedResponse<List>>;
 ```
@@ -1407,6 +1419,18 @@ function fetchItems(
     // This uses JSON Path syntax
     path?: string;
 
+    // Only fetch items with this text in their aliases or descriptions (case-insensitive)
+    search?: string;
+
+    // Only fetch items created at or after / before a date and time (a Date or
+    // an ISO 8601 string)
+    createdAfter?: Date | string;
+    createdBefore?: Date | string;
+
+    // Only fetch items last updated at or after / before a date and time
+    updatedAfter?: Date | string;
+    updatedBefore?: Date | string;
+
     // Filter items by an indexed field
     // This should match the path name of an index in the list
     // String indexes match anywhere in the value, or the whole value with eq:
@@ -1493,6 +1517,18 @@ function fetchItemsData<T = any>(
     // If both a pointer and a path are provided, the path will start at the pointer location (i.e. the pointer will be evaluated first, then the path will be evaluated on the result)
     // This uses JSON Pointer syntax
     pointer?: string;
+
+    // Only fetch items with this text in their aliases or descriptions (case-insensitive)
+    search?: string;
+
+    // Only fetch items created at or after / before a date and time (a Date or
+    // an ISO 8601 string)
+    createdAfter?: Date | string;
+    createdBefore?: Date | string;
+
+    // Only fetch items last updated at or after / before a date and time
+    updatedAfter?: Date | string;
+    updatedBefore?: Date | string;
 
     // Filter items by an indexed field
     // This should match the path name of an index in the list
@@ -2357,6 +2393,29 @@ function fetchIndexes(
     // Only fetch indexes with these tags (see Tags). A comma-separated string matches any of the tags,
     // and an array requires one match from every element
     tagged?: string | string[];
+
+    // Filter indexes by whether they sort, filter or are searched
+    sorting?: boolean;
+    filtering?: boolean;
+    searching?: boolean;
+
+    // Filter indexes by build status
+    buildStatus?:
+      | 'ready'
+      | 'building'
+      | 'failed';
+
+    // Only fetch indexes with this text in their names, path names or descriptions (case-insensitive)
+    search?: string;
+
+    // Only fetch indexes created at or after / before a date and time (a Date or
+    // an ISO 8601 string)
+    createdAfter?: Date | string;
+    createdBefore?: Date | string;
+
+    // Only fetch indexes last updated at or after / before a date and time
+    updatedAfter?: Date | string;
+    updatedBefore?: Date | string;
   }
 ): Promise<PaginatedResponse<Index>>;
 ```
@@ -2743,6 +2802,23 @@ function fetchIdentities(
     // Only fetch identities with these tags (see Tags). A comma-separated string matches any of the tags,
     // and an array requires one match from every element
     tagged?: string | string[];
+
+    // Only fetch identities that last logged in at or after / before a date
+    // and time. Identities that have never logged in are left out
+    lastLoginAfter?: Date | string;
+    lastLoginBefore?: Date | string;
+
+    // Only fetch identities with this text in their names or display names (case-insensitive)
+    search?: string;
+
+    // Only fetch identities created at or after / before a date and time (a Date or
+    // an ISO 8601 string)
+    createdAfter?: Date | string;
+    createdBefore?: Date | string;
+
+    // Only fetch identities last updated at or after / before a date and time
+    updatedAfter?: Date | string;
+    updatedBefore?: Date | string;
   }
 ): Promise<PaginatedResponse<Identity>>;
 ```

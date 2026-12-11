@@ -8,6 +8,22 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Dates are npm publish dates. Entries up to and including 1.6.5 were backfilled
 on 2026-09-14 from git history and are deliberately brief.
 
+## [3.3.0] - 2026-12-11
+
+### Added
+
+- `fetchLists()`, `fetchItems()`, `fetchItemsData()`, `fetchIndexes()` and
+  `fetchIdentities()` take `search`, `createdAfter`, `createdBefore`,
+  `updatedAfter` and `updatedBefore` (dates as `Date` objects or ISO 8601
+  strings), in a new exported `CommonFilters` type. `search` looks for text
+  in names, path names and descriptions (aliases and descriptions for items;
+  names and display names for identities), ignoring case.
+- `fetchIndexes()` takes `sorting`, `filtering`, `searching` and
+  `buildStatus`; `fetchIdentities()` takes `lastLoginAfter` and
+  `lastLoginBefore`.
+
+These need the API from 2026-12-11; earlier versions ignore them.
+
 ## [3.2.2] - 2026-12-09
 
 ### Changed
